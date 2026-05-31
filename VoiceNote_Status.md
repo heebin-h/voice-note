@@ -159,6 +159,7 @@ JSON 컬럼은 kotlinx.serialization로 직렬화(`Converters.kt`). `TodoItem`�
 | 항목 | 내용 | 대응 단계 |
 |------|------|----------|
 | STT 정확도 | SpeechRecognizer는 한국어 인식 한계 + 무음에서 세션 종료. 자동 재시작 루프로 보완 중이나 실기기 검증 필수 | M1 검증 |
+| STT 언어팩 (에뮬레이터/일부 단말) | 에러 13 = `ERROR_LANGUAGE_UNAVAILABLE`: on-device 인식기에 한국어 모델 미설치. **엔진이 12/13 시 자동으로 네트워크 인식기로 폴백**(이 세션 한정, `curOffline=false`로 전환). `INTERNET` 권한 활성화 완료. 영구 해결은 시스템 "설정 → 음성 입력 → 한국어 모델 다운로드" 또는 API 33+ `triggerModelDownload` 호출(M5) | M1 패치 적용 |
 | 무구두점 단발 발화 | 액션이 여러 개일 때 한 TODO로 묶임 | 상세 편집(M2 후반)에서 분할 |
 | 형태소 미분석 | "산책하면서/정리했다" 표면형 그대로 키워드 추출 | M5에서 형태소기 도입 |
 | 정확 알람 정책 | `SCHEDULE_EXACT_ALARM`은 Play 정책 대상. 기본은 부정확 알람(`setWindow`), 옵트인 시 정확 | M3 |

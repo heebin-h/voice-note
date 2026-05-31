@@ -98,8 +98,14 @@ class AndroidSpeechRecognizerEngine @Inject constructor(
 
     private fun restartSoon() {
         if (!keepListening) return
-        // 너무 빠른 재시작은 RECOGNIZER_BUSY 유발 → 소폭 지연 후 재시작(메인 스레드)
-        main.postDelayed({ if (keepListening) beginSession() }, RESTART_DELAY_MS)
+        // 너무 빠른 재시작은 RECOGNIZER_BUSY 유발 → 소폭 지연 후 재시작(메인 스레드).
+        // 폴백 경로에서 recognizer를 null로 만든 뒤 호출될 수 있으므로 ensureRecognizer 선행.
+        main.postDelayed({
+            if (keepListening) {
+                ensureRecognizer()
+                beginSession()
+            }
+        }, RESTART_DELAY_MS)
     }
 
     private fun finishDone(confidence: Float?) {
@@ -121,6 +127,17 @@ class AndroidSpeechRecognizerEngine @Inject constructor(
         override fun onError(code: Int) {
             val silence = code == SpeechRecognizer.ERROR_NO_MATCH ||
                           code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+            // 폴백: on-device 인식기에 해당 언어팩이 없을 때(12/13) 네트워크 인식기로 자동 전환.
+            // 에뮬레이터/언어팩 미설치 단말에서 흔히 발생. (API 31+ 상수, compileSdk 35에서 안전 참조)
+            val languageUnavailable =
+                code == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+            if (keepListening && curOffline && languageUnavailable) {
+                curOffline = false                                  // 이 세션 동안 네트워크 사용
+                recognizer?.destroy(); recognizer = null            // 새 인식기 생성 트리거
+                restartSoon()
+                return
+            }
             when {
                 keepListening && silence && consecutiveErrors < MAX_CONSECUTIVE_ERRORS -> {
                     consecutiveErrors++; restartSoon()

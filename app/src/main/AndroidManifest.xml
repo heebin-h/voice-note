@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />          <!-- API 31+ 정책 검토 -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- <uses-permission android:name="android.permission.INTERNET" /> 선택: 클라우드 STT/동기화 -->
+    <uses-permission android:name="android.permission.INTERNET" />                       <!-- 네트워크 STT 폴백 -->
 
     <application
         android:name=".VoiceNoteApp"
