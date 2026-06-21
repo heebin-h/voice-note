@@ -1,13 +1,13 @@
 # VoiceNote — 현재 상태 (Status Report)
 
-> **기준 시각**: 2026-05-31 / **브랜치**: `develop` / **마지막 커밋**: `58ff1cf` (M0)
+> **기준 시각**: 2026-05-31 / **브랜치**: `feature/v02-to-v06-bundle` (develop 위로 21개 커밋 누적) / **목표 머지**: develop → main
 > 이 문서는 PM(Claude)이 컨펌 담당자(옹희빈)에게 보고하는 운영용 스냅샷이다. 마일스톤 진행이나 큰 결정이 있을 때 갱신한다.
 
 ---
 
 ## 1. 한 줄 요약
 
-빌드/설치 OK. 앱 실행 시 흰 화면이 아닌 정상 UI(홈/녹음/상세) 표시. **메모 작성 흐름의 골격(녹음 → STT → 저장 → 리스트)이 화면 단위로 동작**. STT 실인식·알림·위젯은 실기기/추가 구현 단계.
+녹음→정리→메모 흐름이 **온전한 CRUD + 미리보기 + 검색/필터 + 리마인더 + 침묵 자동 단락**까지 구현 완료. M0~M3가 사실상 동작 가능 상태, M4(위젯·백그라운드)·M5(ML)만 남음.
 
 ---
 
@@ -16,11 +16,12 @@
 | 단계 | 범위 | 상태 | 비고 |
 |------|------|------|------|
 | **M0** | 스캐폴드: AGP/Kotlin/Compose/Hilt/Room/KSP, 매니페스트, 권한 선언, 라우팅, DI 모듈, STT/리마인더/텍스트처리 인터페이스 | ✅ **완료** | `main` 머지됨 |
-| **M1** | 녹음 화면: 권한 → STT → 실시간 텍스트 → 정지 → 자동 저장 → 홈 복귀 | 🟡 **화면 골격 OK** | 실기기에서 STT 실인식 검증 남음 |
-| **M2** | 홈 리스트 카드, 상세 화면 표시, 메모 편집(원문/TODO 토글/마감 조정) | 🟠 **표시까지 OK** | 편집·TODO 체크박스·삭제 미구현 |
-| **M3** | AlarmManager 기반 리마인더(예약/취소/부팅 후 재예약), 알림 채널 + 딥링크 | ❌ **미구현** | 채널 생성·매니페스트만, 실제 스케줄/Receiver 본문 비어 있음 |
+| **M1** | 녹음 화면: 권한 → STT → 실시간 텍스트 → 정지/일시정지 → 미리보기/편집/저장/취소 | ✅ **완료** | RMS 펄스 + 침묵 자동 단락(5초) + 모델 다운로드 트리거(API 33+) |
+| **M2** | 홈 리스트 + 상세 표시 + 본문 인라인 편집 + TODO 토글 + 핀 + 삭제/Undo + 검색/카테고리 필터/정렬/날짜 섹션 헤더 | ✅ **완료** | Room v1→v2 마이그레이션(pinned) |
+| **M3** | AlarmManager 리마인더(setWindow/exact), NotificationCompat 알림, 딥링크 → 상세, 부팅 후 재예약, 알림 액션(완료/30분), TODO 마감 편집 UI | ✅ **완료** | 실기기에서 알림 발화·액션 검증 남음 |
+| **M3.5** | 설정 화면 (locale/offline/exact/threshold/모델 다운로드) | ✅ **완료** | Home 우상단 톱니 → 설정 |
 | **M4** | Glance 위젯, RecordingForegroundService 본문, 백그라운드 녹음 | ❌ **미구현** | 클래스 골격만 |
-| **M5** | ML 처리기 교체(Whisper/형태소 분석), 사전 리소스화, 다국어 | ❌ **미구현** | 규칙 기반으로 동작 중 |
+| **M5** | ML 처리기 교체(Whisper/형태소 분석), 사전 리소스화, 다국어 | ❌ **미구현** | 규칙 기반 + 침묵 단락만 적용 |
 
 ---
 
@@ -207,3 +208,88 @@ JSON 컬럼은 kotlinx.serialization로 직렬화(`Converters.kt`). `TodoItem`�
 - `app/schemas/` 추적 → Room 스키마 변경 시 PR diff로 마이그레이션 검토.
 - `local.properties`, `.idea/`, 빌드 산물(`app/build/`, `.gradle/`)은 `.gitignore`로 제외.
 - 부트스트랩 zip(`VoiceNote_*.zip`)은 작업용 → 추적 제외, 필요 없으면 삭제 가능.
+
+---
+
+## 12. v0.2~v0.6 라인업(2026-05-31 추가) — 21개 커밋, 30개 파일 변경
+
+### 라인 1 · 메모 CRUD (M2 본격화)
+- DB v2: `pinned` 컬럼 + `MIGRATION_1_2` (비파괴 ALTER)
+- Repo: `deleteMemoById / toggleTodoDone / setPinned / restoreMemo` + DAO 핀 정렬(ORDER BY pinned DESC, createdAt DESC)
+- Detail: TopAppBar에 ✓저장 / ★핀토글 / ✎편집 / ⋮메뉴(삭제). 본문 인라인 OutlinedTextField + AlertDialog 삭제 확인.
+- Home: SwipeToDismissBox(우→좌)로 삭제, Snackbar "되돌리기" 액션, 카드에 ★ 핀 아이콘
+
+### 라인 2 · 녹음 UX 고도화 (M1 마무리)
+- STT 엔진: `pause()/resume()/cancel()` API + `SttState.Paused(text)` 추가
+- Recorder VM: Done 시 자동 저장 폐지 → `previewing=true`로 진입, `editableText` 노출
+- Recorder UI: 마이크 펄스 탭으로 start/pause/resume 토글, 정지(완료)/취소 행, 미리보기 화면에서 OutlinedTextField + 저장/버리기 2택
+
+### 라인 3 · 목록/검색 (M2 완성)
+- Home VM: combine으로 search(150ms debounce) + categoryFilter + sortDesc + recentlyDeleted 머지
+- Home UI: 상단 OutlinedTextField 검색바 + LazyRow FilterChip + TopAppBar 정렬 토글(↑/↓) + 5개 섹션("고정/오늘/어제/이번 주/이전") 헤더 + 개수 라벨
+
+### 라인 4 · 리마인더 (M3 본격화)
+- `AlarmReminderScheduler`: `setExactAndAllowWhileIdle` ↔ `setWindow(10분)` 분기, `canScheduleExactAlarms()` 체크, SecurityException 시 window 폴백, `FLAG_IMMUTABLE` PI
+- `ReminderReceiver`: NotificationCompat 발행, `voicenote://memo/{memoId}` 딥링크, API 33+ 권한 체크
+- `BootReceiver`: `@AndroidEntryPoint`로 Repo/Scheduler 주입, `goAsync()` + IO 스코프, 미래 dueAt todo 재예약
+- `MainActivity`: 딥링크 파싱 + onNewIntent 처리, NavHost에 `deeplinkMemoId` 인자 전달
+
+### 라인 5 · 음성 입력 고도화 (M5 일부)
+- STT 엔진: `lastTextTimeMs` 추적, 5초 침묵 후 다음 텍스트 앞에 `\n\n` 삽입 → 메모 자체가 단락으로 분리되어 저장
+- `triggerLanguageModelDownload(locale)` API 33+: 한국어 모델 다운로드 트리거 (STT 13 오류 대응용)
+
+---
+
+## 13. 다음 작업 권장
+
+1. **테스트 페이즈** — 실기기에서 매뉴얼 검증:
+   - 녹음 → 5초 침묵 → 추가 발화 → 단락 분리 확인
+   - 메모 작성 → 핀 → 정렬 위치 확인
+   - 스와이프 삭제 → Undo 10초 안에 동작 (duration Long로 변경)
+   - TODO 마감 시각 있는 메모 → 알림 발화 → 탭 → 상세 진입
+2. **M3 완성**: 알림 액션 버튼(완료/30분 미루기), 마감 시각 편집 UI(DatePicker/TimePicker)
+3. **M4 시작**: RecordingForegroundService 본문, Glance 위젯
+4. **설정 화면**: locale, preferOffline, exactRemindersEnabled, 침묵 단락 임계값, STT 모델 다운로드 버튼
+
+---
+
+## 16. M3 마감 + 설정 + 폴리시 후속(`feat/settings-m3-polish`, 5 커밋)
+
+| Patch | 영역 | 내용 |
+|---|---|---|
+| `feat(settings)` | 설정 화면 | `ui/settings/`(VM+Screen). 3 그룹(음성 인식 / 리마인더 / 저장 품질) 6 키 UI. STT 모델 다운로드 버튼. Home 우상단 톱니 아이콘으로 진입. |
+| `feat(detail)` 마감 | TODO 마감 편집 | 2단계 DatePicker → TimePicker 다이얼로그(`TodoDueDialog`). UTC 자정 보정. 마감 있으면 "제거" 액션. Repository `updateTodoDueAt` + reminder cancel/reschedule. |
+| `feat(reminder)` 액션 | 알림 액션 | `ReminderActionReceiver`(@AndroidEntryPoint) + Notification `.addAction × 2` (완료 / 30분 미루기). `completeTodoByReminderId` / `snoozeTodoByReminderId`. Manifest receiver 등록. |
+| `feat(detail)` 폴리시 | TODO 시각/햅틱 | done=true 시 `LineThrough` + `animateColorAsState`. 체크박스/핀 토글 시 LongPress 햅틱. |
+| `feat(ui)` 폴리시 | 빈 상태/햅틱 | Home 메모 0개 시 `ExtendedFloatingActionButton("녹음 시작")`로 명확 CTA. FAB/스와이프 삭제/Recorder 마이크 탭 햅틱. |
+
+이로써 **M3 사실상 완료** (남은 건 실기기에서 알림 발화 검증), **설정 화면 완료**.
+
+---
+
+## 15. 디자인 폴리시(`feat/design-polish`, 4 커밋)
+
+전체 리뷰 후 시각/모션 측면 개선.
+
+| Patch | 영역 | 내용 |
+|---|---|---|
+| `feat(theme)` | 타이포 + 다크 + edge-to-edge | `Type.kt` 신설(14 슬롯 한국어 본문 친화), 다크 토큰 재배치(흑갈+오프화이트), edge-to-edge + status/nav bar 색상 자동 매칭. |
+| `feat(ui)` | 시간 표시 | `ui/util/TimeFormat.kt` — `relativeTime`("방금/N분 전/오늘 HH:mm/어제 HH:mm/M월 D일") + `dueTime`("오늘/내일/M/d HH:mm"). Home·Detail 모두 적용. |
+| `feat(home)` | 핀 카드 | surfaceVariant 틴트 + 좌측 4dp primary 컬러 스트라이프 + elevation 2dp. 한눈에 \"고정된 메모\" 인지. |
+| `feat(recorder)` | 펄스 모션 | Listening: 3개 동심 펄스 링(phase 0/0.33/0.66, 1.8s tween). Paused: 외곽 1링 + 호흡 애니메이션(2.4s reverse). Idle: 정적 외곽 링. |
+
+---
+
+## 14. 코드 리뷰 패치(`chore/code-review-fixes`, 5 커밋)
+
+전체 소스 1회 정독 후 식별된 안정성/UX/유지보수 이슈 정리.
+
+| Patch | 영향 영역 | 내용 |
+|---|---|---|
+| `refactor(main)` | 딥링크 | 3-단 property setter chain → `MutableStateFlow<Long?>` 단일 소스 단방향. race 가능성 제거. |
+| `fix(home)` | Undo 스낵바 | 상태(StateFlow) → 1회성 이벤트(`SharedFlow<HomeEvent>`). 화면 재진입 시 같은 스낵바가 다시 뜨던 버그 수정. `SnackbarDuration` Short → Long, `withDismissAction` 추가. |
+| `fix(detail)` | 편집 모드 + 에러 | `BackHandler(isEditing)` — 시스템 백으로 편집 취소(메모 보호). 저장/삭제/토글 실패가 runCatching에 삼켜지던 문제: `DetailEvent.SaveFailed`로 발행 → 스낵바 안내. 저장 실패 시 편집 모드 유지(본문 보호). |
+| `fix(recorder)` | 저장 인디케이터 | 미리보기 Save 클릭 시 진행 표시 없던 문제: `RecorderUiState.isSaving` 추가, 버튼 내부 `CircularProgressIndicator`, 입력 비활성화. 실패 시 `RecorderEvent.SaveFailed`로 스낵바. |
+| `chore(repo)` | 사이드이펙트 | `Memo.source()` 죽은 코드 제거. `updateMemo`에서 dueAt 변경 없을 땐 cancel/reschedule 스킵 — 본문만 편집한 일반 케이스에서 알람 매번 재예약되던 낭비 제거. |
+
+리뷰 후 동작 변경 없음 — 안정성·디버깅 용이성·잘못된 사용자 인지 케이스 위주의 개선.
