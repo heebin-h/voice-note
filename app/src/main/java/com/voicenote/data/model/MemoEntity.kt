@@ -17,5 +17,6 @@ data class MemoEntity(
     @ColumnInfo(name = "todos_json") val todos: List<TodoItem> = emptyList(),
     val sttConfidence: Float? = null,
     val needsReview: Boolean = false,
-    val source: String = "stt"      // stt | manual
+    val source: String = "stt",     // stt | manual
+    val pinned: Boolean = false,    // v2: 핀(상단 고정)
 )

@@ -10,15 +10,25 @@ data class Memo(
     val category: String?,
     val keywords: List<String>,
     val todos: List<TodoItem>,
-    val needsReview: Boolean
+    val needsReview: Boolean,
+    val pinned: Boolean = false,        // v2: 핀 고정
 )
 
 fun MemoEntity.toDomain(): Memo = Memo(
-    id, createdAt, updatedAt, originalText, summaryText, category, keywords, todos, needsReview
+    id = id,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    originalText = originalText,
+    summary = summaryText,
+    category = category,
+    keywords = keywords,
+    todos = todos,
+    needsReview = needsReview,
+    pinned = pinned,
 )
 
 fun Memo.toEntity(source: String = "stt", sttConfidence: Float? = null): MemoEntity = MemoEntity(
     id = id, createdAt = createdAt, updatedAt = updatedAt, originalText = originalText,
     summaryText = summary, category = category, keywords = keywords, todos = todos,
-    sttConfidence = sttConfidence, needsReview = needsReview, source = source
+    sttConfidence = sttConfidence, needsReview = needsReview, source = source, pinned = pinned,
 )

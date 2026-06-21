@@ -26,4 +26,5 @@ abstract class BindingModule {
     @Binds abstract fun bindKeyword(impl: RuleKeywordExtractor): KeywordExtractor
     @Binds abstract fun bindDateTime(impl: KoreanDateTimeParser): DateTimeParser
     @Binds abstract fun bindTextProcessor(impl: DefaultTextProcessor): TextProcessor
+    @Binds abstract fun bindMemoFormatter(impl: KoreanMemoFormatter): MemoFormatter
 }
