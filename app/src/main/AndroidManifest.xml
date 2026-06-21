@@ -41,6 +41,13 @@
 
         <!-- 리마인더 알림 수신 (스펙 §7) -->
         <receiver android:name=".domain.reminder.ReminderReceiver" android:exported="false" />
+        <!-- 알림 액션(완료/30분 미루기) -->
+        <receiver android:name=".domain.reminder.ReminderActionReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.voicenote.action.REMINDER_COMPLETE" />
+                <action android:name="com.voicenote.action.REMINDER_SNOOZE" />
+            </intent-filter>
+        </receiver>
         <!-- 부팅 후 알림 재예약 -->
         <receiver android:name=".domain.reminder.BootReceiver" android:exported="true">
             <intent-filter>
