@@ -31,6 +31,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    buildToolsVersion = "36.1.0"
     // exportSchema 추적용 (스펙 §4.4)
     ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 }
