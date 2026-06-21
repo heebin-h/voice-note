@@ -9,11 +9,23 @@ import com.voicenote.domain.stt.AndroidSpeechRecognizerEngine
 import com.voicenote.domain.stt.SttEngine
 import com.voicenote.domain.stt.SttState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** 녹음 화면 VM [DRAFT]. stt.state를 구독해 UI 상태로 투영하고, 종료 시 저장. */
+/**
+ * 녹음 화면 VM.
+ *
+ * 흐름 변경(L2 + 리뷰 fix):
+ *   start → Listening/Partial → stop → SttState.Done →
+ *     **자동 저장 대신** previewing=true 진입 → 사용자가 Save/Edit/Discard 선택
+ *   save → isSaving=true → repo.addFromStt 성공 시 saved=true, 실패 시 SaveFailed 이벤트
+ *   pause → Paused → resume / stop
+ *   cancel → Idle (저장 안 함)
+ */
 @HiltViewModel
 class RecorderViewModel @Inject constructor(
     private val stt: SttEngine,
@@ -24,7 +36,16 @@ class RecorderViewModel @Inject constructor(
     private val _state = MutableStateFlow(RecorderUiState())
     val state: StateFlow<RecorderUiState> = _state.asStateFlow()
 
-    private var saving = false
+    private val _events = MutableSharedFlow<RecorderEvent>(
+        replay = 0,
+        extraBufferCapacity = 4,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val events: SharedFlow<RecorderEvent> = _events.asSharedFlow()
+
+    private var tickJob: Job? = null
+    /** 마지막 STT confidence — preview Save 시 함께 저장. */
+    private var lastConfidence: Float? = null
 
     init {
         viewModelScope.launch {
@@ -37,38 +58,103 @@ class RecorderViewModel @Inject constructor(
                 }
                 when (s) {
                     is SttState.Partial -> _state.update { it.copy(partialText = s.text) }
+                    is SttState.Paused -> _state.update { it.copy(partialText = s.text) }
                     is SttState.Done -> onTranscribed(s.text, s.confidence)
                     else -> Unit
                 }
+                handleTicker(s)
             }
+        }
+        viewModelScope.launch {
+            stt.rms.collect { r -> _state.update { it.copy(rms = r) } }
         }
     }
 
     fun start() = viewModelScope.launch {
         val cfg = settings.snapshot()
-        _state.update { it.copy(finalText = "", partialText = "", error = null) }
+        _state.update {
+            it.copy(
+                finalText = "", partialText = "", error = null,
+                elapsedSec = 0L, previewing = false, editableText = "", saved = false,
+                isSaving = false,
+            )
+        }
         stt.start(locale = cfg.sttLocale, preferOffline = cfg.preferOffline)
     }
 
-    fun stop() = stt.stop()   // 이후 SttState.Done이 흘러와 onTranscribed에서 저장
+    fun pause() = stt.pause()
+    fun resume() = stt.resume()
+    fun stop() = stt.stop()
 
-    private fun onTranscribed(text: String, confidence: Float?) {
-        if (saving || text.isBlank()) return     // 중복 저장/빈 결과 방지(흐름검사)
-        saving = true
-        _state.update { it.copy(finalText = text) }
-        viewModelScope.launch {
-            runCatching { repo.addFromStt(text, confidence) }
-            saving = false
+    fun cancel() {
+        stt.cancel()
+        _state.update {
+            it.copy(
+                finalText = "", partialText = "", error = null,
+                previewing = false, editableText = "", isSaving = false,
+            )
         }
     }
 
-    override fun onCleared() { stt.release() }    // 리크 방지
+    fun updateEditable(text: String) {
+        _state.update { it.copy(editableText = text) }
+    }
 
-    /**
-     * SpeechRecognizer 에러 코드를 사용자에게 보일 한국어 문구로 변환.
-     * 12/13(언어팩 미설치)은 엔진이 네트워크 인식기로 자동 폴백하므로 보통 여기까지 안 옴.
-     * 끝까지 살아남았다면 네트워크 인식기도 실패한 케이스 → 명확히 안내.
-     */
+    fun save() = viewModelScope.launch {
+        if (state.value.isSaving) return@launch                // 중복 저장 방지
+        val text = state.value.editableText.ifBlank { state.value.finalText }
+        if (text.isBlank()) return@launch
+        _state.update { it.copy(isSaving = true) }
+        val outcome = runCatching { repo.addFromStt(text, lastConfidence) }
+        if (outcome.isSuccess) {
+            _state.update { it.copy(isSaving = false, saved = true) }
+        } else {
+            _state.update { it.copy(isSaving = false) }
+            _events.tryEmit(RecorderEvent.SaveFailed(outcome.exceptionOrNull()?.message))
+        }
+    }
+
+    fun discard() {
+        stt.cancel()
+        _state.update {
+            it.copy(
+                finalText = "", partialText = "", editableText = "",
+                previewing = false, saved = false, isSaving = false,
+            )
+        }
+    }
+
+    private fun onTranscribed(text: String, confidence: Float?) {
+        if (text.isBlank()) return
+        lastConfidence = confidence
+        _state.update {
+            it.copy(
+                finalText = text,
+                editableText = text,
+                previewing = true,
+            )
+        }
+    }
+
+    override fun onCleared() {
+        tickJob?.cancel()
+        stt.release()
+    }
+
+    private fun handleTicker(s: SttState) {
+        val recording = s is SttState.Listening || s is SttState.Partial
+        if (recording && tickJob == null) {
+            tickJob = viewModelScope.launch {
+                while (true) {
+                    delay(1_000)
+                    _state.update { it.copy(elapsedSec = it.elapsedSec + 1) }
+                }
+            }
+        } else if (!recording) {
+            tickJob?.cancel(); tickJob = null
+        }
+    }
+
     private fun errorLabel(code: Int): String = when (code) {
         AndroidSpeechRecognizerEngine.ERROR_UNAVAILABLE -> "이 기기에서 음성 인식을 사용할 수 없습니다"
         SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "네트워크 응답이 지연됩니다"
