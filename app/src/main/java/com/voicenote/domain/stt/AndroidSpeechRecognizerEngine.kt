@@ -15,7 +15,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /*
- * MVP STT [DRAFT] — SpeechRecognizer 기반 연속 받아쓰기.
+ * MVP STT — SpeechRecognizer 기반 연속 받아쓰기.
  * SpeechRecognizer는 공식적으로 "연속 인식용이 아님"(무음에서 세션 종료)이므로
  * 세션을 자동 재시작하고 결과를 자체 버퍼에 누적한다(VoiceNote_Implementation_Guide §1.2).
  *
@@ -26,6 +26,9 @@ import javax.inject.Singleton
  *  - 재시작 시 locale/preferOffline 파라미터 유실 방지(필드로 보존).
  *  - 무음(ERROR_NO_MATCH/SPEECH_TIMEOUT)은 정상으로 간주해 재시작, 그 외 오류는 종료.
  *  - 연속 실패 카운터로 폭주 차단.
+ *  - 언어팩 미설치(12/13)는 네트워크 인식기로 자동 폴백.
+ *  - L2: pause()는 transcript 유지한 채 듣기만 멈춤. resume()으로 이어서.
+ *  - L2: cancel()은 transcript를 버리고 Idle로 — 저장 안 함.
  */
 @Singleton
 class AndroidSpeechRecognizerEngine @Inject constructor(
@@ -38,13 +41,19 @@ class AndroidSpeechRecognizerEngine @Inject constructor(
     private val _state = MutableStateFlow<SttState>(SttState.Idle)
     override val state = _state.asStateFlow()
 
+    private val _rms = MutableStateFlow(0f)
+    override val rms = _rms.asStateFlow()
+
     private val transcript = StringBuilder()
     private var keepListening = false
+    private var paused = false
     private var consecutiveErrors = 0
 
-    // 재시작에 필요한 파라미터 보존(유실 버그 방지)
     private var curLocale = "ko-KR"
     private var curOffline = true
+
+    /** 마지막으로 transcript에 텍스트가 추가된 시각. 침묵 단락 감지에 사용. */
+    private var lastTextTimeMs = 0L
 
     override fun start(locale: String, preferOffline: Boolean) = onMain {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -52,22 +61,58 @@ class AndroidSpeechRecognizerEngine @Inject constructor(
             return@onMain
         }
         curLocale = locale; curOffline = preferOffline
-        keepListening = true; consecutiveErrors = 0
+        keepListening = true; paused = false; consecutiveErrors = 0
         transcript.clear()
+        lastTextTimeMs = 0L
+        ensureRecognizer()
+        beginSession()
+    }
+
+    /** 듣기만 멈춤. transcript는 유지. resume()으로 이어서 듣기. */
+    override fun pause() = onMain {
+        if (!keepListening) return@onMain
+        paused = true
+        keepListening = false           // 진행 중 세션이 onResults/onError 시 자동 재시작 못 하도록
+        recognizer?.stopListening()
+        _state.value = SttState.Paused(transcript.toString().trim())
+        _rms.value = 0f
+    }
+
+    override fun resume() = onMain {
+        if (!paused) return@onMain
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) return@onMain
+        paused = false
+        keepListening = true
+        consecutiveErrors = 0
         ensureRecognizer()
         beginSession()
     }
 
     override fun stop() = onMain {
         keepListening = false
-        recognizer?.stopListening()   // 마지막 onResults를 받은 뒤 Done 방출(아래 콜백)
+        paused = false
+        recognizer?.stopListening()    // 마지막 onResults를 받은 뒤 Done 방출
+        _rms.value = 0f
+    }
+
+    /** 누적 결과를 버리고 Idle로. 저장 경로(onTranscribed)는 절대 trigger 안 됨. */
+    override fun cancel() = onMain {
+        keepListening = false
+        paused = false
+        transcript.clear()
+        recognizer?.destroy()
+        recognizer = null
+        _state.value = SttState.Idle
+        _rms.value = 0f
     }
 
     override fun release() = onMain {
         keepListening = false
-        recognizer?.destroy()         // 리크 방지(필수)
+        paused = false
+        recognizer?.destroy()
         recognizer = null
         _state.value = SttState.Idle
+        _rms.value = 0f
     }
 
     private fun ensureRecognizer() {
@@ -76,7 +121,6 @@ class AndroidSpeechRecognizerEngine @Inject constructor(
         }
     }
 
-    // API 31+에서는 온디바이스 인식 우선 시도, 실패 시 일반 인식기로 폴백(가이드 §1.3)
     private fun createRecognizer(): SpeechRecognizer =
         if (curOffline && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }
@@ -98,8 +142,6 @@ class AndroidSpeechRecognizerEngine @Inject constructor(
 
     private fun restartSoon() {
         if (!keepListening) return
-        // 너무 빠른 재시작은 RECOGNIZER_BUSY 유발 → 소폭 지연 후 재시작(메인 스레드).
-        // 폴백 경로에서 recognizer를 null로 만든 뒤 호출될 수 있으므로 ensureRecognizer 선행.
         main.postDelayed({
             if (keepListening) {
                 ensureRecognizer()
@@ -121,24 +163,41 @@ class AndroidSpeechRecognizerEngine @Inject constructor(
         override fun onResults(b: Bundle) {
             val text = b.firstResult().orEmpty()
             val conf = b.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull()
-            if (text.isNotBlank()) { transcript.append(text).append(' '); consecutiveErrors = 0 }
-            if (keepListening) restartSoon() else finishDone(conf)
+            if (text.isNotBlank()) {
+                val now = System.currentTimeMillis()
+                // 침묵 단락(L5): 마지막 텍스트 이후 SILENCE_PARAGRAPH_MS 초과 → 두 줄 띄움.
+                // 첫 텍스트(lastTextTimeMs == 0)는 비교하지 않음.
+                if (lastTextTimeMs > 0L &&
+                    (now - lastTextTimeMs) > SILENCE_PARAGRAPH_MS &&
+                    transcript.isNotEmpty()
+                ) {
+                    val tail = transcript.lastOrNull()
+                    if (tail != '\n') transcript.append("\n\n")
+                }
+                transcript.append(text).append(' ')
+                lastTextTimeMs = now
+                consecutiveErrors = 0
+            }
+            when {
+                paused -> _state.value = SttState.Paused(transcript.toString().trim())
+                keepListening -> restartSoon()
+                else -> finishDone(conf)
+            }
         }
         override fun onError(code: Int) {
             val silence = code == SpeechRecognizer.ERROR_NO_MATCH ||
                           code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-            // 폴백: on-device 인식기에 해당 언어팩이 없을 때(12/13) 네트워크 인식기로 자동 전환.
-            // 에뮬레이터/언어팩 미설치 단말에서 흔히 발생. (API 31+ 상수, compileSdk 35에서 안전 참조)
             val languageUnavailable =
                 code == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
                 code == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
             if (keepListening && curOffline && languageUnavailable) {
-                curOffline = false                                  // 이 세션 동안 네트워크 사용
-                recognizer?.destroy(); recognizer = null            // 새 인식기 생성 트리거
+                curOffline = false
+                recognizer?.destroy(); recognizer = null
                 restartSoon()
                 return
             }
             when {
+                paused -> _state.value = SttState.Paused(transcript.toString().trim())
                 keepListening && silence && consecutiveErrors < MAX_CONSECUTIVE_ERRORS -> {
                     consecutiveErrors++; restartSoon()
                 }
@@ -153,7 +212,7 @@ class AndroidSpeechRecognizerEngine @Inject constructor(
         }
         override fun onReadyForSpeech(p: Bundle?) {}
         override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rms: Float) {}   // 레벨미터에 사용 가능
+        override fun onRmsChanged(rms: Float) { if (!paused) _rms.value = rms }
         override fun onBufferReceived(b: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onEvent(t: Int, p: Bundle?) {}
@@ -167,9 +226,30 @@ class AndroidSpeechRecognizerEngine @Inject constructor(
         else main.post { block() }
     }
 
+    /**
+     * 시스템 on-device 한국어 인식 모델을 다운로드 트리거 (API 33+).
+     * 사용자가 STT 13 오류(LANGUAGE_UNAVAILABLE)를 봤을 때 호출.
+     * 미지원 단말은 no-op.
+     */
+    override fun triggerLanguageModelDownload(locale: String) = onMain {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@onMain
+        runCatching {
+            val sr = recognizer ?: SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also {
+                recognizer = it
+                it.setRecognitionListener(listener)
+            }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
+            }
+            sr.triggerModelDownload(intent)
+        }
+    }
+
     companion object {
         const val ERROR_UNAVAILABLE = -1
         const val RESTART_DELAY_MS = 250L
         const val MAX_CONSECUTIVE_ERRORS = 5
+        /** 마지막 인식 결과 이후 이 시간만큼 침묵이 이어지면 단락을 분리한다. */
+        const val SILENCE_PARAGRAPH_MS = 5_000L
     }
 }
