@@ -10,7 +10,6 @@ import com.voicenote.data.datastore.SettingsRepository
 import com.voicenote.data.model.TodoItem
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.runBlocking
-import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -84,7 +83,9 @@ class AlarmReminderScheduler @Inject constructor(
         )
     }
 
-    private fun nextId(): Int = counter.incrementAndGet()
+    // 영속 단조 증가 ID(프로세스 재시작에도 이어짐) → 기존 reminderId와 충돌 방지.
+    // schedule()이 non-suspend라 기존 snapshot()과 동일하게 runBlocking 사용(항상 비-main 호출 계약).
+    private fun nextId(): Int = runBlocking { settings.nextReminderId() }
 
     companion object {
         const val INVALID_ID = -1
@@ -92,6 +93,5 @@ class AlarmReminderScheduler @Inject constructor(
         const val EXTRA_REMINDER_ID = "reminder_id"
         const val EXTRA_MEMO_ID = "memo_id"
         const val EXTRA_TITLE = "title"
-        private val counter = AtomicInteger(1000)
     }
 }

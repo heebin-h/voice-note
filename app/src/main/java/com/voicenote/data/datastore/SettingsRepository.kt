@@ -26,6 +26,12 @@ interface SettingsRepository {
     /** 흐름 검사로 발견: addFromStt 등 suspend 경로에서 동기 .value()는 불가 → 스냅샷 read */
     suspend fun snapshot(): Settings
     suspend fun update(transform: (Settings) -> Settings)
+
+    /**
+     * 영속 단조 증가 리마인더 ID 발급. DataStore edit의 원자성으로 동시/재기동 안전.
+     * 프로세스 재시작 후에도 이어지므로 기존 TodoItem.reminderId와 충돌하지 않는다.
+     */
+    suspend fun nextReminderId(): Int
 }
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -42,6 +48,7 @@ class DataStoreSettingsRepository @Inject constructor(
         val lowConf = floatPreferencesKey("low_conf")
         val minLen = intPreferencesKey("min_len")
         val exact = booleanPreferencesKey("exact_reminders")
+        val lastReminderId = intPreferencesKey("last_reminder_id")
     }
 
     private fun Preferences.toSettings() = Settings(
@@ -66,5 +73,19 @@ class DataStoreSettingsRepository @Inject constructor(
             prefs[Keys.minLen] = s.reviewMinLength
             prefs[Keys.exact] = s.exactRemindersEnabled
         }
+    }
+
+    override suspend fun nextReminderId(): Int {
+        var result = INITIAL_REMINDER_ID
+        context.dataStore.edit { prefs ->
+            val next = (prefs[Keys.lastReminderId] ?: INITIAL_REMINDER_ID) + 1
+            prefs[Keys.lastReminderId] = next
+            result = next
+        }
+        return result
+    }
+
+    private companion object {
+        const val INITIAL_REMINDER_ID = 1000
     }
 }
