@@ -78,8 +78,9 @@ class HomeViewModel @Inject constructor(
 
     /** 스와이프 삭제 — DB에서 지우고 Undo 가능하도록 이벤트로 메모를 흘려보냄. */
     fun delete(memo: Memo) = viewModelScope.launch {
-        repo.deleteMemoById(memo.id)
-        _events.tryEmit(HomeEvent.Deleted(memo))
+        val outcome = runCatching { repo.deleteMemoById(memo.id) }
+        if (outcome.isSuccess) _events.tryEmit(HomeEvent.Deleted(memo))
+        else _events.tryEmit(HomeEvent.DeleteFailed(outcome.exceptionOrNull()?.message))
     }
 
     /** 스낵바 Undo — 인자로 받은 메모를 새 id로 다시 삽입(미래 리마인더만 재예약). */

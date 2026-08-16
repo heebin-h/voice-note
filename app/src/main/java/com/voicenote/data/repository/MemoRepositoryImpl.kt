@@ -97,9 +97,15 @@ class MemoRepositoryImpl @Inject constructor(
         withContext(Dispatchers.Default) {
             val entity = dao.getById(memoId) ?: return@withContext
             if (todoIndex !in entity.todos.indices) return@withContext
-            val newTodos = entity.todos.toMutableList().apply {
-                this[todoIndex] = this[todoIndex].copy(done = !this[todoIndex].done)
+            val cur = entity.todos[todoIndex]
+            val newDone = !cur.done
+            val newTodo = if (newDone) {
+                cur.reminderId?.let(reminder::cancel)
+                cur.copy(done = true, reminderId = null)
+            } else {
+                cur.copy(done = false)
             }
+            val newTodos = entity.todos.toMutableList().apply { this[todoIndex] = newTodo }
             dao.update(entity.copy(todos = newTodos, updatedAt = System.currentTimeMillis()))
         }
 

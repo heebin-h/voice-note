@@ -16,4 +16,6 @@ data class HomeUiState(
 sealed interface HomeEvent {
     /** 메모가 삭제됨 — UI에서 Undo 스낵바 노출. payload는 Undo 시 복원할 메모. */
     data class Deleted(val memo: Memo) : HomeEvent
+    /** 삭제 실패 — 스낵바로 알림. */
+    data class DeleteFailed(val message: String?) : HomeEvent
 }

@@ -6,8 +6,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />            <!-- API 33+ -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" /> <!-- API 34+ -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />          <!-- API 31+ 정책 검토 -->
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />          <!-- API 31+ opt-in, 사용자 동의 필요 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />                       <!-- 네트워크 STT 폴백 -->
 
