@@ -30,7 +30,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        deeplinkFlow.value = extractMemoId(intent)
+        // 콜드스타트에서만 1회 처리. 회전/프로세스 재생성(savedInstanceState != null) 시
+        // 같은 VIEW 인텐트를 다시 읽어 Detail로 재이동하는 것을 방지(NavController 상태는 자체 복원).
+        if (savedInstanceState == null) {
+            deeplinkFlow.value = extractMemoId(intent)
+        }
 
         setContent {
             VoiceNoteTheme {

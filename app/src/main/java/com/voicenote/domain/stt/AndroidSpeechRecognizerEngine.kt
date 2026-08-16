@@ -84,15 +84,23 @@ class AndroidSpeechRecognizerEngine @Inject constructor(
         paused = false
         keepListening = true
         consecutiveErrors = 0
+        // 침묵 단락 기준을 resume 시점부터 다시 잰다. 안 그러면 일시정지에 머문 시간이
+        // 그대로 침묵 갭으로 잡혀 resume 후 첫 인식 결과에 불필요한 단락이 끼어든다.
+        lastTextTimeMs = System.currentTimeMillis()
         ensureRecognizer()
         beginSession()
     }
 
     override fun stop() = onMain {
+        // 진행 중 세션이 있을 때만 stopListening의 마지막 onResults에서 finishDone가 불린다.
+        // pause()로 이미 세션이 끝난 상태(또는 정지)에서는 콜백이 오지 않으므로 직접 Done 발행.
+        // (그렇지 않으면 "녹음→일시정지→정지" 시 미리보기로 못 넘어가고 입력이 묶임)
+        val hadActiveSession = keepListening && !paused
         keepListening = false
         paused = false
-        recognizer?.stopListening()    // 마지막 onResults를 받은 뒤 Done 방출
         _rms.value = 0f
+        if (hadActiveSession) recognizer?.stopListening()   // 마지막 onResults를 받은 뒤 Done 방출
+        else finishDone(null)                               // paused/이미정지 → 누적 transcript로 즉시 Done
     }
 
     /** 누적 결과를 버리고 Idle로. 저장 경로(onTranscribed)는 절대 trigger 안 됨. */

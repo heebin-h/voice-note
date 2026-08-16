@@ -3,7 +3,6 @@ package com.voicenote
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.os.Build
 import dagger.hilt.android.HiltAndroidApp
 
 /**
@@ -18,8 +17,7 @@ class VoiceNoteApp : Application() {
     }
 
     private fun createReminderChannel() {
-        // minSdk=26이라 Build.VERSION 분기 불필요하지만, 방어적으로 한 줄 둠.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        // NotificationChannel은 API 26+ 필수, minSdk=26이라 무조건 생성(버전 분기 불필요).
         val channel = NotificationChannel(
             CHANNEL_REMINDERS,
             "리마인더",

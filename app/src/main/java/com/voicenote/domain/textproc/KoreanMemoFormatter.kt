@@ -105,8 +105,9 @@ class KoreanMemoFormatter @Inject constructor() : MemoFormatter {
     }
 
     companion object {
-        // 문장 경계 마커 — 일반 한국어/영어 텍스트에 등장할 일 없는 SOH 제어문자.
-        private const val BOUNDARY = ""
+        // 문장 경계 마커 — 일반 한국어/영어 텍스트에 등장할 일 없는 SOH(U+0001) 제어문자.
+        // 비가시 문자가 소스에 박히면 인코딩/리포맷으로 유실 위험 → 반드시 이스케이프로 표기.
+        private const val BOUNDARY = "\u0001"
 
         // 의문 — 다양한 종결어미. 순서는 무관(any 매칭).
         private val STRONG_Q_END = listOf(

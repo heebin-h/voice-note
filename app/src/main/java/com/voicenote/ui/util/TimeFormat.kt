@@ -19,10 +19,12 @@ import java.util.concurrent.TimeUnit
  *
  * 알람/마감 등 미래 시각은 동일 헬퍼로 처리하되 "분 후/시간 후" 형식 보강 가능 — 별도 함수.
  */
-private val SAME_DAY_FMT = SimpleDateFormat("HH:mm", Locale.KOREAN)
-private val SAME_YEAR_FMT = SimpleDateFormat("M월 d일", Locale.KOREAN)
-private val FALLBACK_FMT = SimpleDateFormat("yyyy.M.d", Locale.KOREAN)
-private val DUE_TIME_FMT = SimpleDateFormat("M/d HH:mm", Locale.KOREAN)
+// SimpleDateFormat은 thread-safe하지 않으므로 ThreadLocal로 스레드별 인스턴스 분리.
+// (현재 호출은 주로 메인 스레드지만, 동시 호출 시 출력 손상/예외 방지)
+private val SAME_DAY_FMT = ThreadLocal.withInitial { SimpleDateFormat("HH:mm", Locale.KOREAN) }
+private val SAME_YEAR_FMT = ThreadLocal.withInitial { SimpleDateFormat("M월 d일", Locale.KOREAN) }
+private val FALLBACK_FMT = ThreadLocal.withInitial { SimpleDateFormat("yyyy.M.d", Locale.KOREAN) }
+private val DUE_TIME_FMT = ThreadLocal.withInitial { SimpleDateFormat("M/d HH:mm", Locale.KOREAN) }
 
 fun relativeTime(epochMs: Long, now: Long = System.currentTimeMillis()): String {
     val diffMs = now - epochMs
@@ -38,10 +40,10 @@ fun relativeTime(epochMs: Long, now: Long = System.currentTimeMillis()): String 
     val yesterdayStart = todayStart - TimeUnit.DAYS.toMillis(1)
 
     return when {
-        epochMs >= todayStart -> "오늘 ${SAME_DAY_FMT.format(Date(epochMs))}"
-        epochMs >= yesterdayStart -> "어제 ${SAME_DAY_FMT.format(Date(epochMs))}"
-        sameYear(epochMs, now) -> SAME_YEAR_FMT.format(Date(epochMs))
-        else -> FALLBACK_FMT.format(Date(epochMs))
+        epochMs >= todayStart -> "오늘 ${SAME_DAY_FMT.get().format(Date(epochMs))}"
+        epochMs >= yesterdayStart -> "어제 ${SAME_DAY_FMT.get().format(Date(epochMs))}"
+        sameYear(epochMs, now) -> SAME_YEAR_FMT.get().format(Date(epochMs))
+        else -> FALLBACK_FMT.get().format(Date(epochMs))
     }
 }
 
@@ -55,9 +57,9 @@ fun dueTime(epochMs: Long, now: Long = System.currentTimeMillis()): String {
     val dayAfterTomorrow = tomorrowStart + TimeUnit.DAYS.toMillis(1)
 
     return when {
-        epochMs in todayStart until tomorrowStart -> "오늘 ${SAME_DAY_FMT.format(Date(epochMs))}"
-        epochMs in tomorrowStart until dayAfterTomorrow -> "내일 ${SAME_DAY_FMT.format(Date(epochMs))}"
-        else -> DUE_TIME_FMT.format(Date(epochMs))
+        epochMs in todayStart until tomorrowStart -> "오늘 ${SAME_DAY_FMT.get().format(Date(epochMs))}"
+        epochMs in tomorrowStart until dayAfterTomorrow -> "내일 ${SAME_DAY_FMT.get().format(Date(epochMs))}"
+        else -> DUE_TIME_FMT.get().format(Date(epochMs))
     }
 }
 
