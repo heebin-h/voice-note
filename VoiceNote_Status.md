@@ -1,13 +1,13 @@
 # VoiceNote — 현재 상태 (Status Report)
 
-> **기준 시각**: 2026-05-31 / **브랜치**: `feature/v02-to-v06-bundle` (develop 위로 21개 커밋 누적) / **목표 머지**: develop → main
+> **기준 시각**: 2026-08-17 / **브랜치**: `feat/v0.6-bundle` / **목표 머지**: main
 > 이 문서는 PM(Claude)이 컨펌 담당자(옹희빈)에게 보고하는 운영용 스냅샷이다. 마일스톤 진행이나 큰 결정이 있을 때 갱신한다.
 
 ---
 
 ## 1. 한 줄 요약
 
-녹음→정리→메모 흐름이 **온전한 CRUD + 미리보기 + 검색/필터 + 리마인더 + 침묵 자동 단락**까지 구현 완료. M0~M3가 사실상 동작 가능 상태, M4(위젯·백그라운드)·M5(ML)만 남음.
+녹음→정리→메모 흐름 + 리마인더 + 홈 위젯 + 포그라운드 서비스까지 구현 완료. M0~M4 동작 가능 상태, M5(ML 처리기 교체)만 남음.
 
 ---
 
@@ -20,7 +20,7 @@
 | **M2** | 홈 리스트 + 상세 표시 + 본문 인라인 편집 + TODO 토글 + 핀 + 삭제/Undo + 검색/카테고리 필터/정렬/날짜 섹션 헤더 | ✅ **완료** | Room v1→v2 마이그레이션(pinned) |
 | **M3** | AlarmManager 리마인더(setWindow/exact), NotificationCompat 알림, 딥링크 → 상세, 부팅 후 재예약, 알림 액션(완료/30분), TODO 마감 편집 UI | ✅ **완료** | 실기기에서 알림 발화·액션 검증 남음 |
 | **M3.5** | 설정 화면 (locale/offline/exact/threshold/모델 다운로드) | ✅ **완료** | Home 우상단 톱니 → 설정 |
-| **M4** | Glance 위젯, RecordingForegroundService 본문, 백그라운드 녹음 | ❌ **미구현** | 클래스 골격만 |
+| **M4** | Glance 위젯, RecordingForegroundService 본문, 백그라운드 녹음 | ✅ **완료** | RecordWidget(BrandTan 배경) + voicenote://recorder 딥링크 + 포그라운드 알림 |
 | **M5** | ML 처리기 교체(Whisper/형태소 분석), 사전 리소스화, 다국어 | ❌ **미구현** | 규칙 기반 + 침묵 단락만 적용 |
 
 ---

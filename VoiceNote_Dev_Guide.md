@@ -37,20 +37,26 @@
 | STT 동작/재시작 루프 손보기 | `domain/stt/AndroidSpeechRecognizerEngine.kt` | DRAFT |
 | STT 엔진 교체(Whisper 등) | 같은 폴더에 새 구현 + `di/BindingModule` `@Binds` 변경 | — |
 | 요약/TODO/카테고리/키워드/날짜 규칙 | `domain/textproc/RuleTextProcessor.kt` | DRAFT |
-| 저장·재처리·리마인더 연결 | `data/repository/MemoRepositoryImpl.kt` | DRAFT |
-| 설정값(로캘/오프라인/임계값/정확알람) | `data/datastore/SettingsRepository.kt` | DRAFT |
-| DB 스키마/쿼리 | `data/db/{MemoEntity,MemoDao,VoiceNoteDatabase,Converters}.kt` | 골격 |
-| 녹음 화면 상태/저장 트리거 | `ui/recorder/RecorderViewModel.kt` | DRAFT |
-| 권한 요청 UI | `ui/recorder/RecorderScreen.kt` | 골격 |
-| 홈/상세 화면 | `ui/home/*`, `ui/detail/*` | 골격 |
-| 리마인더 예약/알림/부팅복원 | `domain/reminder/*` | TODO() |
-| 백그라운드 녹음 서비스 | `service/RecordingForegroundService.kt` | 골격 |
-| 위젯 | `widget/RecordWidget.kt` | TODO(M4) |
-| DI 배선 | `di/{DatabaseModule,BindingModule,SettingsModule}.kt` | 됨 |
-| 권한/서비스/딥링크 선언 | `app/src/main/AndroidManifest.xml` | 됨 |
-| 의존성/버전 | `gradle/libs.versions.toml`, `app/build.gradle.kts` | 됨 |
+| 한국어 포맷(구두점/줄바꿈) | `domain/textproc/KoreanMemoFormatter.kt` | DRAFT |
+| 저장·재처리·리마인더 연결 | `data/repository/MemoRepositoryImpl.kt` | ✅ |
+| 설정값(로캘/오프라인/임계값/정확알람) | `data/datastore/SettingsRepository.kt` | ✅ |
+| DB 스키마/쿼리 | `data/db/{MemoEntity,MemoDao,VoiceNoteDatabase,Converters}.kt` | ✅ |
+| 녹음 화면 상태/저장 트리거 | `ui/recorder/RecorderViewModel.kt` | ✅ |
+| 녹음 화면 UI | `ui/recorder/RecorderScreen.kt` | ✅ |
+| 홈/상세 화면 | `ui/home/*`, `ui/detail/*` | ✅ |
+| 설정 화면 | `ui/settings/*` | ✅ |
+| 리마인더 예약/알림/부팅복원 | `domain/reminder/*` | ✅ |
+| 백그라운드 녹음 서비스 | `service/RecordingForegroundService.kt` | ✅ (M4) |
+| 위젯 | `widget/RecordWidget.kt` | ✅ (M4) |
+| DI 배선 | `di/{DatabaseModule,BindingModule,SettingsModule}.kt` | ✅ |
+| 권한/서비스/딥링크/위젯 선언 | `app/src/main/AndroidManifest.xml` | ✅ |
+| 의존성/버전 | `gradle/libs.versions.toml`, `app/build.gradle.kts` | ✅ |
 
-> `[DRAFT]` = 검증된 초안 있음(다듬기). `골격` = 시그니처만(채우기). `TODO()` = 미구현.
+> `[DRAFT]` = 검증된 초안 있음(다듬기). `✅` = 구현 완료.
+
+> 상세 파일별 역할·현재 상태: `VoiceNote_Codebase_Map.md` 참조.
+> 시나리오별 흐름 추적: `VoiceNote_Key_Flows.md` 참조.
+> 아키텍처 설계 이유: `VoiceNote_Architecture.md` 참조.
 
 ---
 
@@ -126,6 +132,10 @@
 - `VoiceNote_Implementation_Guide.md` — 어떻게 만드는가 (버전별 API·코드 패턴·정책)
 - `VoiceNote_Flow_Inspection.md` — 검증·함정 (실행 검사 결과·실기기 확인 목록)
 - `VoiceNote_Getting_Started.md` — 노트북에서 순서대로 할 일 (셋업~첫 실행~구현순서)
+- `VoiceNote_Architecture.md` — **[신규]** 레이어 구조·기술 선택 이유·설계 트레이드오프
+- `VoiceNote_Codebase_Map.md` — **[신규]** 전체 파일 맵·역할·현재 상태
+- `VoiceNote_Key_Flows.md` — **[신규]** 시나리오별 end-to-end 흐름 (8개 시나리오)
+- `VoiceNote_Status.md` — 마일스톤 진행도 스냅샷
 - (이 문서) `VoiceNote_Dev_Guide.md` — 진행 중 옆에 두는 코드베이스 지도·규칙·결정
 
 ---
