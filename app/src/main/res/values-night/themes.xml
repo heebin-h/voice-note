@@ -1,0 +1,7 @@
+<resources>
+    <!--
+        Compose가 실제 테마링(Material3)을 담당하므로, 시스템 테마는 최소화한다.
+        Activity는 windowBackground/StatusBar 기본만 받고 Compose가 그 위에서 그린다.
+    -->
+    <style name="Theme.VoiceNote" parent="android:Theme.Material.NoActionBar" />
+</resources>
