@@ -30,6 +30,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="voicenote" android:host="memo" />
             </intent-filter>
+            <!-- 홈 위젯 탭 → 녹음 화면 딥링크 (스펙 §8.4) -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="voicenote" android:host="recorder" />
+            </intent-filter>
         </activity>
 
         <!-- 백그라운드 녹음 (스펙 §12) -->
@@ -52,6 +58,17 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
+        </receiver>
+        <!-- 홈 위젯 (스펙 §8.4) -->
+        <receiver
+            android:name=".widget.RecordWidgetReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/record_widget_info" />
         </receiver>
     </application>
 </manifest>

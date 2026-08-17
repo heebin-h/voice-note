@@ -14,6 +14,18 @@ class VoiceNoteApp : Application() {
     override fun onCreate() {
         super.onCreate()
         createReminderChannel()
+        createRecordingChannel()
+    }
+
+    private fun createRecordingChannel() {
+        val channel = NotificationChannel(
+            CHANNEL_RECORDING,
+            "녹음",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "음성 녹음 중 상태 알림"
+        }
+        getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
     }
 
     private fun createReminderChannel() {
@@ -31,5 +43,6 @@ class VoiceNoteApp : Application() {
 
     companion object {
         const val CHANNEL_REMINDERS = "reminders"
+        const val CHANNEL_RECORDING = "recording"
     }
 }

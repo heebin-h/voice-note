@@ -27,22 +27,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MainActivity : ComponentActivity() {
 
     private val deeplinkFlow = MutableStateFlow<Long?>(null)
+    private val openRecorderFlow = MutableStateFlow(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 콜드스타트에서만 1회 처리. 회전/프로세스 재생성(savedInstanceState != null) 시
-        // 같은 VIEW 인텐트를 다시 읽어 Detail로 재이동하는 것을 방지(NavController 상태는 자체 복원).
         if (savedInstanceState == null) {
             deeplinkFlow.value = extractMemoId(intent)
+            if (isRecorderDeeplink(intent)) openRecorderFlow.value = true
         }
 
         setContent {
             VoiceNoteTheme {
                 val flow = remember { deeplinkFlow }
                 val memoId by flow.collectAsStateWithLifecycle()
+                val openRecorder by openRecorderFlow.collectAsStateWithLifecycle()
                 VoiceNoteNavHost(
                     deeplinkMemoId = memoId,
                     onDeeplinkConsumed = { deeplinkFlow.value = null },
+                    openRecorder = openRecorder,
+                    onRecorderOpened = { openRecorderFlow.value = false },
                 )
             }
         }
@@ -52,6 +55,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         extractMemoId(intent)?.let { deeplinkFlow.value = it }
+        if (isRecorderDeeplink(intent)) openRecorderFlow.value = true
     }
 
     private fun extractMemoId(intent: Intent?): Long? {
@@ -59,5 +63,11 @@ class MainActivity : ComponentActivity() {
         val uri = intent.data ?: return null
         if (uri.scheme != "voicenote" || uri.host != "memo") return null
         return uri.lastPathSegment?.toLongOrNull()
+    }
+
+    private fun isRecorderDeeplink(intent: Intent?): Boolean {
+        if (intent?.action != Intent.ACTION_VIEW) return false
+        val uri = intent.data ?: return false
+        return uri.scheme == "voicenote" && uri.host == "recorder"
     }
 }

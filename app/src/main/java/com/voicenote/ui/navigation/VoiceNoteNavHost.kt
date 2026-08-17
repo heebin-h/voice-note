@@ -24,6 +24,8 @@ import com.voicenote.ui.settings.SettingsScreen
 fun VoiceNoteNavHost(
     deeplinkMemoId: Long? = null,
     onDeeplinkConsumed: () -> Unit = {},
+    openRecorder: Boolean = false,
+    onRecorderOpened: () -> Unit = {},
 ) {
     val nav = rememberNavController()
 
@@ -31,6 +33,12 @@ fun VoiceNoteNavHost(
         val id = deeplinkMemoId ?: return@LaunchedEffect
         nav.navigate(Routes.detail(id))
         onDeeplinkConsumed()
+    }
+
+    LaunchedEffect(openRecorder) {
+        if (!openRecorder) return@LaunchedEffect
+        nav.navigate(Routes.RECORDER)
+        onRecorderOpened()
     }
 
     NavHost(nav, startDestination = Routes.HOME) {

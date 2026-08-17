@@ -1,6 +1,9 @@
 package com.voicenote.ui.recorder
 
+import android.content.Context
+import android.content.Intent
 import android.speech.SpeechRecognizer
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.voicenote.data.datastore.SettingsRepository
@@ -8,7 +11,9 @@ import com.voicenote.data.repository.MemoRepository
 import com.voicenote.domain.stt.AndroidSpeechRecognizerEngine
 import com.voicenote.domain.stt.SttEngine
 import com.voicenote.domain.stt.SttState
+import com.voicenote.service.RecordingForegroundService
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
@@ -31,6 +36,7 @@ class RecorderViewModel @Inject constructor(
     private val stt: SttEngine,
     private val repo: MemoRepository,
     private val settings: SettingsRepository,
+    @ApplicationContext private val ctx: Context,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(RecorderUiState())
@@ -79,6 +85,7 @@ class RecorderViewModel @Inject constructor(
                 isSaving = false,
             )
         }
+        startRecordingService()
         stt.start(locale = cfg.sttLocale, preferOffline = cfg.preferOffline)
     }
 
@@ -88,6 +95,7 @@ class RecorderViewModel @Inject constructor(
 
     fun cancel() {
         stt.cancel()
+        stopRecordingService()
         _state.update {
             it.copy(
                 finalText = "", partialText = "", error = null,
@@ -107,6 +115,7 @@ class RecorderViewModel @Inject constructor(
         _state.update { it.copy(isSaving = true) }
         val outcome = runCatching { repo.addFromStt(text, lastConfidence) }
         if (outcome.isSuccess) {
+            stopRecordingService()
             _state.update { it.copy(isSaving = false, saved = true) }
         } else {
             _state.update { it.copy(isSaving = false) }
@@ -116,6 +125,7 @@ class RecorderViewModel @Inject constructor(
 
     fun discard() {
         stt.cancel()
+        stopRecordingService()
         _state.update {
             it.copy(
                 finalText = "", partialText = "", editableText = "",
@@ -139,6 +149,18 @@ class RecorderViewModel @Inject constructor(
     override fun onCleared() {
         tickJob?.cancel()
         stt.release()
+        stopRecordingService()
+    }
+
+    private fun startRecordingService() {
+        val intent = Intent(ctx, RecordingForegroundService::class.java).apply {
+            action = RecordingForegroundService.ACTION_START
+        }
+        ContextCompat.startForegroundService(ctx, intent)
+    }
+
+    private fun stopRecordingService() {
+        ctx.stopService(Intent(ctx, RecordingForegroundService::class.java))
     }
 
     private fun handleTicker(s: SttState) {
