@@ -25,34 +25,39 @@
 
 ---
 
-## 3. 사용자 흐름 (구현된 경로만)
+## 3. 사용자 흐름 (M4 기준, 전체 구현)
 
 ```mermaid
 flowchart TD
-    Launch([앱 실행]) --> Home["홈 화면<br/>TopAppBar 'VoiceNote'<br/>메모 리스트 or 빈 안내"]
-    Home -->|FAB + 탭| Rec["녹음 화면"]
+    Launch([앱 실행]) --> Home["홈 화면<br/>검색/필터/정렬/날짜 섹션"]
+    Home -->|FAB 탭| Rec["녹음 화면"]
     Home -->|메모 카드 탭| Detail["상세 화면"]
+    Home -->|톱니 아이콘| Settings["설정 화면"]
+    Home -->|스와이프| Delete["삭제 + Undo 스낵바"]
+    Widget["홈 위젯 탭"] -->|voicenote://recorder| Rec
 
     Rec --> Perm{"RECORD_AUDIO<br/>권한 보유?"}
     Perm -- 아니오 --> Ask["권한 요청 다이얼로그"]
-    Ask -- 허용 --> AutoStart["자동 vm.start()"]
+    Ask -- 허용 --> Idle["대기 중"]
     Ask -- 거부 --> Rec
-    Perm -- 예 --> Idle["대기 중"]
+    Perm -- 예 --> Idle
 
-    Idle -->|녹음 시작 버튼| Listen["듣고 있어요…"]
-    Listen --> Partial["받아쓰는 중…<br/>partialText 실시간 표시"]
-    Partial -->|정지 버튼| Done["저장 중…"]
-    Done -->|finalText 갱신<br/>300ms 후| Pop["popBackStack"]
-    Pop --> Home
+    Idle -->|마이크 탭| Listen["듣고 있어요… (FGS 알림)"]
+    Listen --> Partial["받아쓰는 중…<br/>자동 재시작 루프"]
+    Partial -->|완료 버튼| Preview["미리보기/편집"]
+    Preview -->|저장| Home
+    Preview -->|버리기| Idle
 
-    Detail --> Back["← 뒤로"]
-    Back --> Home
+    Detail --> Edit["본문 편집 + ✓저장"]
+    Detail --> TodoCheck["TODO 체크박스 토글"]
+    Detail --> DuePicker["마감 편집 DatePicker→TimePicker"]
+    Detail --> Pin["핀 토글 ★"]
+    Detail --> Del["삭제 확인 다이얼로그"]
+
+    Notif["리마인더 알림"] -->|탭| DeepLink["voicenote://memo/{id} → Detail"]
+    Notif -->|완료 버튼| Complete["TODO done=true"]
+    Notif -->|30분 후| Snooze["dueAt +30분 재예약"]
 ```
-
-**미구현 분기 (회색 처리해 둠)**
-- 상세 화면의 편집/TODO 체크박스 토글
-- 알림 수신 → 딥링크(`voicenote://memo/{id}`) → 상세
-- 메모 삭제, 검색, 카테고리 필터
 
 ---
 
@@ -148,57 +153,54 @@ JSON 컬럼은 kotlinx.serialization로 직렬화(`Converters.kt`). `TodoItem`�
 
 ## 7. 매니페스트 / 권한 / 외부 컴포넌트
 
-- **Activity**: `MainActivity` (LAUNCHER + `voicenote://memo` 딥링크 intent-filter — 처리 본문은 M3)
-- **Service**: `RecordingForegroundService` (`foregroundServiceType="microphone"`, 본문 비어 있음 → M4)
-- **Receiver**: `ReminderReceiver`(exported=false, **no-op 안전 스텁**), `BootReceiver`(exported=true, BOOT_COMPLETED — 본문 비어 있음 → M3)
-- **권한**: `RECORD_AUDIO`, `POST_NOTIFICATIONS`(API33+), `FOREGROUND_SERVICE`/`_MICROPHONE`(API34+), `SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM`(API31+ 정책 검토), `RECEIVE_BOOT_COMPLETED`
+- **Activity**: `MainActivity` — LAUNCHER + `voicenote://memo/{id}` 딥링크 + `voicenote://recorder` 딥링크 처리
+- **Service**: `RecordingForegroundService` — `foregroundServiceType="microphone"`, ACTION_START/STOP 처리, "녹음 중" 포그라운드 알림 ✅
+- **Receiver**:
+  - `ReminderReceiver` — `NotificationCompat` 알림 발행 + 딥링크 PendingIntent + API33+ 권한 체크 ✅
+  - `ReminderActionReceiver` — 완료(`ACTION_COMPLETE`) / 30분 미루기(`ACTION_SNOOZE`) ✅
+  - `BootReceiver` — `goAsync()` + IO 스코프, 미래 dueAt TODO 재예약 ✅
+  - `RecordWidgetReceiver` — Glance AppWidget ✅
+- **권한**: `RECORD_AUDIO`, `POST_NOTIFICATIONS`(API33+), `FOREGROUND_SERVICE`/`_MICROPHONE`(API34+), `SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM`(옵트인), `RECEIVE_BOOT_COMPLETED`, `INTERNET`(STT 네트워크 폴백)
 
 ---
 
 ## 8. 알려진 한계 / 리스크
 
-| 항목 | 내용 | 대응 단계 |
-|------|------|----------|
-| STT 정확도 | SpeechRecognizer는 한국어 인식 한계 + 무음에서 세션 종료. 자동 재시작 루프로 보완 중이나 실기기 검증 필수 | M1 검증 |
-| STT 언어팩 (에뮬레이터/일부 단말) | 에러 13 = `ERROR_LANGUAGE_UNAVAILABLE`: on-device 인식기에 한국어 모델 미설치. **엔진이 12/13 시 자동으로 네트워크 인식기로 폴백**(이 세션 한정, `curOffline=false`로 전환). `INTERNET` 권한 활성화 완료. 영구 해결은 시스템 "설정 → 음성 입력 → 한국어 모델 다운로드" 또는 API 33+ `triggerModelDownload` 호출(M5) | M1 패치 적용 |
-| 무구두점 단발 발화 | 액션이 여러 개일 때 한 TODO로 묶임 | 상세 편집(M2 후반)에서 분할 |
-| 형태소 미분석 | "산책하면서/정리했다" 표면형 그대로 키워드 추출 | M5에서 형태소기 도입 |
-| 정확 알람 정책 | `SCHEDULE_EXACT_ALARM`은 Play 정책 대상. 기본은 부정확 알람(`setWindow`), 옵트인 시 정확 | M3 |
-| 부팅 후 재예약 | `BootReceiver` 본문 비어 있음 — 미래 dueAt TODO를 다시 등록해야 함 | M3 |
-| Glance 위젯 | 미구현 — 탭 → 녹음 시작 흐름 필요 | M4 |
-| `gradle-daemon-jvm.properties` | toolchainVersion=21 강제 → 무효화함(빈 파일). 향후 명시 필요 시 17로 설정 권장 | (해결됨) |
+| 항목 | 내용 | 상태 |
+|------|------|------|
+| STT 정확도 | SpeechRecognizer 한국어 인식 한계 + 무음 세션 종료. 자동 재시작 루프로 보완 | 실기기 검증 필요 |
+| STT 언어팩 에러 13 | `ERROR_LANGUAGE_UNAVAILABLE`: on-device 한국어 모델 미설치 시. 엔진이 12/13 에러 시 네트워크 폴백 자동 전환. API 33+는 `triggerModelDownload` 호출(설정 화면 버튼 구현됨) | 적용 완료 |
+| 무구두점 단발 발화 | 액션이 여러 개일 때 한 TODO로 묶임. 상세 화면에서 수동 분할 가능 | 상세 편집으로 커버 |
+| 형태소 미분석 | "산책하면서/정리했다" 표면형 그대로 키워드 추출 | M5에서 형태소기 도입 예정 |
+| 정확 알람 정책 | `SCHEDULE_EXACT_ALARM`은 Play 정책 대상. 기본 `setWindow`, 옵트인 시 정확 알람 | 구현 완료 |
+| 위젯 테마 | Glance가 앱 MaterialTheme 공유 불가 — 브랜드 컬러(`#A47663`) 하드코딩 | Glance Material3 통합 시 해소 |
+| 미리보기 중 FGS 알림 | save/discard 전까지 "녹음 중" 알림 유지됨 (의도적이나 UX 미세 조정 여지 있음) | 허용 |
 
 ---
 
 ## 9. 코드 통계
 
-- Kotlin 소스: **37** 파일 (`com.voicenote.*`)
+- Kotlin 소스: **45** 파일 (`com.voicenote.*`)
 - Hilt: `@Inject` 8 클래스 / `@Binds`+`@Provides` 12개 / 3 모듈
-- Compose 화면: 3 (Home/Recorder/Detail) + Theme + NavHost
-- BroadcastReceiver: 2 / Service: 1
+- Compose 화면: 4 (Home/Recorder/Detail/Settings) + Theme + NavHost
+- BroadcastReceiver: 3 (`ReminderReceiver`, `ReminderActionReceiver`, `BootReceiver`) / Service: 1 / Widget: 1 (Glance)
 - 테스트: 1 단위 테스트 (`TextProcessingTest`) + JVM 흐름검증 하니스(`tools/flow-check/`)
 
 ---
 
-## 10. 다음 단계 (M1 → M2 마무리)
+## 10. 다음 단계
 
-**즉시(M1 마무리)**
-1. 실기기에서 RECORD_AUDIO 허용 → "안녕하세요" 한 마디로 메모 1개가 홈 리스트에 뜨는지
-2. STT가 무음에서 끊겨도 자동 재시작이 동작하는지 (Logcat에서 `ERROR_NO_MATCH` 후 다시 듣는지 확인)
-3. 저장된 메모 카드 탭 → 상세 표시 확인
+**즉시: 실기기 검증 (M0~M4 구현 완료, 실기기 미확인 항목)**
+1. 녹음 → 5초 침묵 → 추가 발화 → 단락 분리(`\n\n`) 확인
+2. STT 무음 세션 종료 후 자동 재시작 동작 (Logcat `ERROR_NO_MATCH` 후 재시작 확인)
+3. TODO 마감 있는 메모 → 알림 발화 → 완료/30분 액션 동작
+4. 부팅 후 미래 dueAt TODO가 재예약되는지 (BootReceiver)
+5. 홈 위젯 탭 → 녹음 화면 이동 (`voicenote://recorder` 딥링크)
 
-**M2 (편집 흐름)**
-- DetailScreen에서 `isEditing` 토글 → 원문 편집 → 저장 시 `repo.updateMemo` 호출
-- TodoRow의 Checkbox onCheckedChange 활성화 → `MemoRepository`에 todo 개별 토글 API 추가
-- 메모 삭제 (스와이프 또는 상세 메뉴)
-
-**M3 (알림)**
-- `AlarmReminderScheduler.schedule` 본문: `setWindow` / 옵트인 시 `setExactAndAllowWhileIdle`
-- `ReminderReceiver.onReceive`: `NotificationManagerCompat.notify` + 딥링크 PendingIntent
-- `BootReceiver.onReceive`: DB의 미래 dueAt TODO 조회 → 재예약 (코루틴 + `goAsync()`)
-- `MainActivity`에서 `voicenote://memo/{id}` 딥링크 처리
-
-**M4/M5**: 백그라운드 녹음/위젯/ML 교체
+**M5 (다음 구현 단계)**
+- ML 처리기 교체: Whisper 온디바이스 STT, 형태소 분석기 기반 TextProcessor
+- 다국어 지원
+- 인터페이스 교체는 `di/BindingModule` `@Binds`만 수정하면 됨
 
 ---
 
@@ -240,20 +242,7 @@ JSON 컬럼은 kotlinx.serialization로 직렬화(`Converters.kt`). `TodoItem`�
 
 ---
 
-## 13. 다음 작업 권장
-
-1. **테스트 페이즈** — 실기기에서 매뉴얼 검증:
-   - 녹음 → 5초 침묵 → 추가 발화 → 단락 분리 확인
-   - 메모 작성 → 핀 → 정렬 위치 확인
-   - 스와이프 삭제 → Undo 10초 안에 동작 (duration Long로 변경)
-   - TODO 마감 시각 있는 메모 → 알림 발화 → 탭 → 상세 진입
-2. **M3 완성**: 알림 액션 버튼(완료/30분 미루기), 마감 시각 편집 UI(DatePicker/TimePicker)
-3. **M4 시작**: RecordingForegroundService 본문, Glance 위젯
-4. **설정 화면**: locale, preferOffline, exactRemindersEnabled, 침묵 단락 임계값, STT 모델 다운로드 버튼
-
----
-
-## 16. M3 마감 + 설정 + 폴리시 후속(`feat/settings-m3-polish`, 5 커밋)
+## 13. M3 마감 + 설정 + 폴리시 후속(`feat/settings-m3-polish`, 5 커밋)
 
 | Patch | 영역 | 내용 |
 |---|---|---|
@@ -267,7 +256,7 @@ JSON 컬럼은 kotlinx.serialization로 직렬화(`Converters.kt`). `TodoItem`�
 
 ---
 
-## 15. 디자인 폴리시(`feat/design-polish`, 4 커밋)
+## 14. 디자인 폴리시(`feat/design-polish`, 4 커밋)
 
 전체 리뷰 후 시각/모션 측면 개선.
 
@@ -280,7 +269,7 @@ JSON 컬럼은 kotlinx.serialization로 직렬화(`Converters.kt`). `TodoItem`�
 
 ---
 
-## 14. 코드 리뷰 패치(`chore/code-review-fixes`, 5 커밋)
+## 15. 코드 리뷰 패치(`chore/code-review-fixes`, 5 커밋)
 
 전체 소스 1회 정독 후 식별된 안정성/UX/유지보수 이슈 정리.
 

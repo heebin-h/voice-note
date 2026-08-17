@@ -5,12 +5,18 @@
 
 ## 읽는 순서 / 역할
 
-1. **VoiceNote_Tech_Spec.md** — 무엇을 만드는가. 요구사항·아키텍처·DB 설계·로드맵(M0~M5). 모든 판단의 기준.
-2. **VoiceNote_Implementation_Guide.md** — 어떻게 만드는가. 버전별 Android API 동작·코드 패턴·정책 함정(STT/포그라운드 서비스/정확 알람/권한). 웹 리서치로 검증됨.
-3. **VoiceNote_Flow_Inspection.md** — 검증·함정. 핵심 로직을 실제 실행해 찾은 버그와 수정 내역, 그리고 "실기기에서만 확인 가능한 항목" 목록. 부록(v1.1)에 재검증 결과 포함.
-4. **VoiceNote_Getting_Started.md** — 노트북에서 순서대로 할 일. 도구 설치 → 프로젝트 열기 → 첫 빌드 → 테스트 → 구현 순서. 각 단계에 완료 기준(✓) 포함.
-5. **VoiceNote_Dev_Guide.md** — 진행 중 옆에 두는 코드베이스 지도. "이걸 고치려면 어느 파일", 확정된 결정 로그, 코딩 규칙, Definition of Done.
-6. **README.md** — 스캐폴드 구조 설명과 입구.
+> **처음 합류한다면** 1→2→3 순서로만 읽어도 전체 그림이 잡힌다. 4~7은 작업 중 참조용.
+
+1. **VoiceNote_Status.md** — 현재 상태 스냅샷. 마일스톤 진행도·다음 작업·알려진 한계 한 장 요약.
+2. **VoiceNote_Architecture.md** — 왜 이렇게 만들었는가. 레이어 구조·기술 선택 이유·트레이드오프.
+3. **VoiceNote_Dev_Guide.md** — 진행 중 옆에 두는 코드베이스 지도. "이걸 고치려면 어느 파일", 확정된 결정 로그, 코딩 규칙.
+4. **VoiceNote_Codebase_Map.md** — 전체 파일 맵. 역할·현재 상태(✅/DRAFT) 한눈에.
+5. **VoiceNote_Key_Flows.md** — 8개 시나리오 end-to-end 흐름(파일·클래스·메서드 단위).
+6. **VoiceNote_Tech_Spec.md** — 요구사항·DB 설계·로드맵(M0~M5). 판단 기준 원본.
+7. **VoiceNote_Implementation_Guide.md** — 버전별 Android API 동작·코드 패턴·정책 함정. 웹 리서치로 검증됨.
+8. **VoiceNote_Flow_Inspection.md** — 실행 검증에서 찾은 버그 수정 내역 + 실기기 확인 목록.
+9. **VoiceNote_Getting_Started.md** — 환경 셋업 → 첫 빌드 순서. 각 단계에 완료 기준(✓) 포함.
+10. **README.md** — 스캐폴드 구조 설명과 입구.
 
 ## 작업할 때 규칙 (요약 — 상세는 Dev_Guide 결정 로그)
 
