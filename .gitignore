@@ -16,3 +16,8 @@ VoiceNote_scaffold.zip
 app/src/main/java/com/example/
 app/src/test/java/com/example/
 app/src/androidTest/java/com/example/
+
+# OMC 런타임 상태 (커밋 제외)
+.omc/
+!.omc/skills/
+!.omc/skills/**
