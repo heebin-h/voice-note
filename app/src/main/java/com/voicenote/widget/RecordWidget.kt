@@ -36,7 +36,7 @@ private fun WidgetContent(context: Context) {
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ColorProvider(Color(0xFF6650A4)))
+            .background(ColorProvider(Color(0xFFA47663)))
             .clickable(actionStartActivity(intent)),
         contentAlignment = Alignment.Center,
     ) {

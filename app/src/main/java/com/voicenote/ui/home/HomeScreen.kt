@@ -95,6 +95,10 @@ fun HomeScreen(nav: NavController, vm: HomeViewModel = hiltViewModel()) {
                     )
                     if (result == SnackbarResult.ActionPerformed) vm.undoDelete(ev.memo)
                 }
+                is HomeEvent.DeleteFailed -> snackbarHostState.showSnackbar(
+                    message = "삭제에 실패했어요" + (ev.message?.let { " ($it)" } ?: ""),
+                    duration = SnackbarDuration.Short,
+                )
             }
         }
     }
